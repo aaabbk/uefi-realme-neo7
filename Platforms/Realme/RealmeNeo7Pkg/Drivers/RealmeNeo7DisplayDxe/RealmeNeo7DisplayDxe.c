@@ -1,4 +1,4 @@
-#include <Library/RealmeNeo7Stage.h>
+#include "RealmeNeo7Stage.h"
 /** @file
   MT6989 (rothko, realme Neo7) display bring-up: inherit LK's scanout and
   push command-mode frames, following the approach validated on dali (MT6991).
