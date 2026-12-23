@@ -3,8 +3,8 @@
 //
 // realme Neo7 (RMX5060 / RE6022L1, MT6989) memory map for the first UEFI bring-up.
 //
-// Generated from /root/XNU/dts/live.dts /reserved-memory (56 stock reservations,
-// 31 of them below 4 GiB) by /root/XNU/work/unixnu-migration/build-memory-map.py.
+// Generated from /root/XNU/dts/live.dts /reserved-memory (48 live reservations
+// below 4 GiB) by /root/XNU/work/unixnu-migration/build-memory-map.py.
 // The device only maps RAM below 4 GiB here: the PEI translation tables of this
 // firmware generation cover that range (same limitation as the rothko reference).
 //
@@ -13,6 +13,7 @@
 //                                            MUST match the built boot image)
 //   UEFI FD          0x40400000 + 0x200000  (Resources/Configs/realme-neo7.toml)
 //   LK DTB           0x47C80000 + 0x400000  (stock vendor_boot tag_addr)
+//   Payload Mailbox  0xA70FF000 + 0x001000  (UniXNURamDiskDxe reads UNXNRDK1 here)
 //   Display Reserved 0xFD72F000 + 0x28D0000 (mblock-15-framebuffer / atag,videolfb)
 //
 // The payload travels compressed inside boot.img (embed_ramdisk_in_kernel, the
@@ -97,35 +98,37 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"Free 20", 0x9F0A0000, 0x000DF000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved debug_met_res-ram", 0x9F17F000, 0x00C00000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved SSPM-reserved", 0x9FD7F000, 0x00280000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 21", 0x9FFFF000, 0x1DC01000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 21", 0x9FFFF000, 0x07100000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Payload Mailbox", 0xA70FF000, 0x00001000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
+  {"Free 22", 0xA7100000, 0x16B00000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved me_vcp_reserved", 0xBDC00000, 0x00800000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 22", 0xBE400000, 0x000F0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 23", 0xBE400000, 0x000F0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved ccci_tag_mem", 0xBE4F0000, 0x00010000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved SCP-reserved", 0xBE500000, 0x01900000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved atf-log-reserved", 0xBFE00000, 0x00200000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 23", 0xC0000000, 0x0A000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 24", 0xC0000000, 0x0A000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved ap_md_c_smem", 0xCA000000, 0x04360000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 24", 0xCE360000, 0x01CA0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 25", 0xCE360000, 0x01CA0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved md_mem_usage", 0xD0000000, 0x02900000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 25", 0xD2900000, 0x00700000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 26", 0xD2900000, 0x00700000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved md_mem_usage", 0xD3000000, 0x00260000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 26", 0xD3260000, 0x00DA0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 27", 0xD3260000, 0x00DA0000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved md_mem_usage", 0xD4000000, 0x09470000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 27", 0xDD470000, 0x10190000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 28", 0xDD470000, 0x10190000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved md_mem_usage", 0xED600000, 0x00A00000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 28", 0xEE000000, 0x08000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 29", 0xEE000000, 0x08000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved adsp_shared_reserved", 0xF6000000, 0x00C80000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 29", 0xF6C80000, 0x01380000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 30", 0xF6C80000, 0x01380000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved platform-debug_dfdmcu_dump", 0xF8000000, 0x00280000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 30", 0xF8280000, 0x00980000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 31", 0xF8280000, 0x00980000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved platform-debug_dfdsoc_dump", 0xF8C00000, 0x00200000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 31", 0xF8E00000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 32", 0xF8E00000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved platform_mtksmmu_mpool", 0xF9000000, 0x04400000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved me_GPUmputab_PMA", 0xFD400000, 0x00200000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 32", 0xFD600000, 0x000EF000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 33", 0xFD600000, 0x000EF000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved platform-debug_slbc_shared", 0xFD6EF000, 0x00040000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Display Reserved", 0xFD72F000, 0x028D0000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_THROUGH},
-  {"Free 33", 0xFFFFF000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 34", 0xFFFFF000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
 };
 
 VOID
