@@ -14,8 +14,8 @@
        real layer address, pitch and colour format instead of assuming them.
     3. Installs a GOP over the validated layer and mirrors every other active
        full-size layer so a stale overlay cannot cover new text.
-    4. On a dirty frame: clean to PoC, arm the inherited mutex group(s), then
-       pulse DSI_START 0 -> 1 (vendor mtk_dsi_config_trigger).
+    4. On every refresh tick: clean to PoC, arm the inherited mutex group(s),
+       then pulse DSI_START 0 -> 1 (vendor mtk_dsi_config_trigger).
     5. Never writes DSC, MMSYS bypass or crossbar registers: those are LK's
        configuration and are trusted as-is.
 
@@ -219,7 +219,6 @@ STATIC UINTN   mScanoutCount;
 STATIC UINTN   mMutexId;
 STATIC UINT32  mMutexMask;
 STATIC BOOLEAN mRefreshActive;
-STATIC BOOLEAN mDirty;
 STATIC UINTN   mRefreshCount;
 STATIC EFI_EVENT  mRefreshEvent;
 STATIC EFI_EVENT  mExitEvent;
@@ -815,7 +814,6 @@ Refresh (
   // finished and the line only adds noise to a log that is now read on screen.
   //
 
-  mDirty = FALSE;
   mRefreshCount++;
 
   if (mRefreshCount <= 2) {
@@ -1013,7 +1011,6 @@ Blt (
 
     WriteBackDataCacheRange ((VOID *)(UINTN)Start, (UINTN)(End - Start));
     MemoryFence ();
-    mDirty = TRUE;
   }
 
   gBS->RestoreTPL (Tpl);
@@ -1541,16 +1538,12 @@ RealmeNeo7DisplayEntry (
   }
 
   //
-  // Paint the whole framebuffer flat and mark it dirty.
+  // Paint the whole framebuffer flat.
   //
-  // Refresh() only submits when mDirty is set, and mDirty is otherwise only
-  // set by a GOP Blt. With the debug console reduced to errors-only, nothing
-  // may ever draw, and then no frame would be pushed at all -- the panel would
-  // stay on LK's logo and the display path would look broken when it is not.
-  //
-  // This fill is the one signal that does not depend on any console: if the
-  // panel turns dark blue, the OVL -> DSC -> DSI push works; if it stays at
-  // the logo, the push never reaches the panel.
+  // Refresh() submits on every tick rather than only after a GOP Blt, so this
+  // fill is not needed to trigger a push. It still gives a console-independent
+  // signal: if the panel changes colour, the OVL -> DSC -> DSI push works; if
+  // it stays at LK's logo, the push never reaches the panel.
   //
   {
     UINT32  *Row;
@@ -1570,7 +1563,6 @@ RealmeNeo7DisplayEntry (
       (VOID *)(UINTN)mFbBase,
       (UINTN)Pitch * PANEL_HEIGHT * sizeof (UINT32)
       );
-    mDirty = TRUE;
   }
 
   RealmeNeo7Stage (16);
