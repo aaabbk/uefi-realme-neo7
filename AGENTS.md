@@ -1,5 +1,12 @@
 # Repository Instructions
 
+This fork adds the realme Neo7 platform (`Platforms/Realme/RealmeNeo7Pkg`,
+`Resources/Configs/realme-neo7.toml`). The upstream rules below still apply;
+where they name rothko/K70U paths, use `Platforms/Realme/RealmeNeo7Pkg` and
+`Resources/Configs/realme-neo7.toml` for this board instead. The first bring-up
+platform intentionally has no UFS stack: do not re-add UFS drivers without the
+owner's approval and a matched safety review.
+
 - Keep K70U-specific changes under `Platforms/Xiaomi/rothkoPkg`,
   `Resources/Configs/rothko.toml`, and `Silicon/MediaTek/MT6989Pkg`.
 - Preserve the unx18 UFS safety policy unless a matched hardware trace proves a
