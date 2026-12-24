@@ -21,6 +21,7 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  SiliciumPkg/SiliciumPkg.dec
 
 [LibraryClasses]
   BaseLib
@@ -28,6 +29,7 @@
   CacheMaintenanceLib
   DebugLib
   FdtLib
+  HobLib
   MemoryAllocationLib
   PrintLib
   UefiApplicationEntryPoint
@@ -37,8 +39,8 @@
 [Guids]
   gEfiFileInfoGuid
   gFdtTableGuid
+  gSiliciumEntryArgHobGuid
 
 [Protocols]
   gEfiLoadedImageProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
-

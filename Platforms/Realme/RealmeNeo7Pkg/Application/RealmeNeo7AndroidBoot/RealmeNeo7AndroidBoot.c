@@ -11,6 +11,8 @@
 **/
 
 #include <Uefi.h>
+#include <Pi/PiBootMode.h>
+#include <Pi/PiHob.h>
 #include <Guid/FileInfo.h>
 #include <Guid/Fdt.h>
 #include <Library/BaseLib.h>
@@ -18,12 +20,15 @@
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/DebugLib.h>
 #include <Library/FdtLib.h>
+#include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
+
+extern EFI_GUID  gSiliciumEntryArgHobGuid;
 
 #define ANDROID_KERNEL_FILE   L"\\EFI\\UniXNU\\Payloads\\android.kernel"
 #define ANDROID_LOAD_ADDRESS  0x40000000ULL
@@ -86,6 +91,8 @@ FindAndroidFdt (
 {
   EFI_STATUS   Status;
   VOID         *Fdt;
+  VOID         *Hob;
+  UINT64       Dtb;
   INT32        Chosen;
   INT32        StartLength;
   INT32        EndLength;
@@ -93,9 +100,24 @@ FindAndroidFdt (
   CONST VOID   *EndProp;
   UINT32       Size;
 
-  Status = EfiGetSystemConfigurationTable (&gFdtTableGuid, &Fdt);
-  if (EFI_ERROR (Status) || (Fdt == NULL)) {
-    return EFI_NOT_FOUND;
+  //
+  // This platform publishes the live FDT as the SEC entry argument HOB
+  // (SiliciumPkg/Sec/Sec.c), not as a UEFI configuration table. Prefer the
+  // HOB that the display driver also consumes, and keep the configuration
+  // table only as a fallback for firmware revisions that install it.
+  //
+  Fdt = NULL;
+  Hob = GetFirstGuidHob (&gSiliciumEntryArgHobGuid);
+  if ((Hob != NULL) && (GET_GUID_HOB_DATA_SIZE (Hob) >= sizeof (Dtb))) {
+    Dtb = *(UINT64 *)GET_GUID_HOB_DATA (Hob);
+    Fdt = (VOID *)(UINTN)Dtb;
+  }
+
+  if ((Fdt == NULL) || (FdtCheckHeader (Fdt) != 0)) {
+    Status = EfiGetSystemConfigurationTable (&gFdtTableGuid, &Fdt);
+    if (EFI_ERROR (Status) || (Fdt == NULL)) {
+      return EFI_NOT_FOUND;
+    }
   }
 
   if (FdtCheckHeader (Fdt) != 0) {
