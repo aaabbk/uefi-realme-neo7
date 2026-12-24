@@ -10,8 +10,8 @@ Derived from the MT6989 `rothkoPkg` platform in this same tree (see
 
 | Item | Value | Source |
 | --- | --- | --- |
-| UEFI FD | base `0x42000000`, size `0x200000` | Run `51465075264`: shim 336 B + FD `0x200000` + encoded payload `0x1CE4000` = `0x1EE4150` at `0x40000000`; `0x42000000` is the next 2 MiB boundary |
-| Boot handoff layout | BootShim Source `0x40000000 + 0x1EE5000` (page-rounded, Reserved); stack `0x42200000 + 0x40000`; DXE heap `0x42280000 + 0x1000000` | `boot.json`/`boot.img` of run `51465075264`; `MemoryMapLib.c` |
+| UEFI FD | base `0x42000000`, size `0x200000` | Run `51499471332` rebuilt: shim 336 B + FD `0x200000` + encoded payload `0x1CE4000` = `0x1EE4150` at `0x40000000`; `0x42000000` is the next 2 MiB boundary |
+| Boot handoff layout | BootShim Source `0x40000000 + 0x1EE5000` (page-rounded, Reserved); stack `0x42200000 + 0x40000`; DXE heap `0x42280000 + 0x1000000` | `boot.img`/`boot.json` of run `51499471332`; `MemoryMapLib.c` |
 | DRAM | `0x40000000`, 16 GiB (map only covers the low 3 GiB) | `dts/live.dts` |
 | Panel | 1264×2780, 32 bpp | `文档/YukinoXNU/02-硬件与固件事实.md` |
 | Framebuffer | `0xFD72F000`, `0x28D0000` | `mblock-15-framebuffer`, `atag,videolfb` |
@@ -27,8 +27,9 @@ Derived from the MT6989 `rothkoPkg` platform in this same tree (see
 - `Library/KeypadDeviceLib` / `Library/GpioImplLib` — realme key routes.
 - `BootShim/BootShim.S` — copies the FD to `FD_BASE` and writes the
   embedded-payload mailbox at `0xA70FF000` (`UNXNRDK1` pointer/length) read by
-  `UniXNURamDiskDxe`. Run `51465075264` measured the loaded image as
-  `0x1EE4150` bytes; BootShim Source is Reserved over the page-rounded
+  `UniXNURamDiskDxe`. Runs `51465075264` (measurement) and `51499471332`
+  (rebuilt image) have the loaded image at `0x1EE4150` bytes; BootShim Source
+  is Reserved over the page-rounded
   `0x1EE5000` so the payload cannot be overwritten as BootServicesData.
 
 ## Deliberately removed for the first bring-up (plan D5)
@@ -39,17 +40,19 @@ Derived from the MT6989 `rothkoPkg` platform in this same tree (see
 
 ## Known gaps before this can run
 
-- CI run `51465075264` built the 2 MiB CLANGPDB FD (`uefi-realme-neo7@8bf1738d57`);
-  the current `FD_BASE=0x42000000`/stack/heap/memory-map revision has not been
-  rebuilt yet.
+- CI run `51499471332` rebuilt the 2 MiB CLANGPDB FD
+  (`uefi-realme-neo7@4830e304cd`, sha256 `1a02716e...`) with
+  `text_offset=0x42000000` and `image_size=0x1EE4150`. The extracted FD contains
+  the new BootShim Source (Reserved), UEFI FD, stack and heap descriptors.
+  Host-verified only; it has not run on hardware.
 - `BootShim` writes the embedded-payload mailbox at `0xA70FF000`, and
   `MemoryMapLib.c` reserves that 4 KiB page (`Payload Mailbox`). This handoff
   has not been exercised on hardware yet.
-- The boot layout was recalculated from run `51465075264`: shim 336 B, FD
-  `0x200000`, encoded `UNXNFAT1` payload `0x1CE4000` at
-  `0x40200150..0x41EE4150`, `FD_BASE=0x42000000`. The generated map has no
-  overlaps, but the next CI rebuild and a device run are still required; no
-  address here is hardware-validated.
+- The boot layout was recalculated from run `51465075264` and rebuilt in run
+  `51499471332`: shim 336 B, FD `0x200000`, encoded `UNXNFAT1` payload
+  `0x1CE4000` at `0x40200150..0x41EE4150`, `FD_BASE=0x42000000`. The generated
+  map has no overlaps and the rebuilt image has `text_offset=0x42000000`; no
+  address here is hardware-validated, so the first device run is still required.
 - Kernel compression: UniXNU `bootimg` supports gzip/none; the stock boot image
   used LZ4 legacy. Whether this ABL accepts a gzip kernel is unverified.
 - Panel timing / DSI constants came from the rothko driver and were only
