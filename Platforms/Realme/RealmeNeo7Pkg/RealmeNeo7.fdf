@@ -34,6 +34,7 @@ READ_LOCK_STATUS   = TRUE
   !include RealmeNeo7Pkg/Include/DXE.inc
   # Loaded by the UniXNU menu through its FV file GUID; not a DXE driver.
   INF RealmeNeo7Pkg/Application/RealmeNeo7AndroidBoot/RealmeNeo7AndroidBoot.inf
+  INF RealmeNeo7Pkg/Application/RealmeNeo7Logs/RealmeNeo7Logs.inf
 
 [FV.FVMAIN_COMPACT]
 FvAlignment        = 8

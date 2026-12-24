@@ -100,5 +100,6 @@
   SiliciumPkg/Drivers/KeypadDeviceDxe/KeypadDeviceDxe.inf
   SiliciumPkg/Drivers/KeypadDxe/KeypadDxe.inf
   RealmeNeo7Pkg/Application/RealmeNeo7AndroidBoot/RealmeNeo7AndroidBoot.inf
+  RealmeNeo7Pkg/Application/RealmeNeo7Logs/RealmeNeo7Logs.inf
 
 !include RealmeNeo7Pkg/UniXNUComponents.dsc.inc

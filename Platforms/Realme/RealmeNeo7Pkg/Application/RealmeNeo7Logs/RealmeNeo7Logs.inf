@@ -1,0 +1,30 @@
+## @file
+#  UEFI log viewer for the realme Neo7 XNU/Android bring-up.
+#
+#  Reads the pmsg DBGC ring used by XNU and UEFI, and the Android ramoops
+#  console ring.  Requires no host connection; the menu can start it with
+#  the normal UEFI application loader.
+##
+
+[Defines]
+  INF_VERSION    = 0x00010019
+  BASE_NAME      = RealmeNeo7Logs
+  FILE_GUID      = CA2E3FA3-AE14-44F1-9386-5E8A2D21D90F
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = RealmeNeo7LogsEntry
+
+[Sources]
+  RealmeNeo7Logs.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  PrintLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
