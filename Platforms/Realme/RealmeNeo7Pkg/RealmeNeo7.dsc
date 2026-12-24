@@ -15,7 +15,9 @@
 
 [PcdsFixedAtBuild]
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x40000000
-  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x40600000
+  # Run 51465075264: shim+FD+payload occupies 0x40000000..0x41EE4150; FD_BASE is
+  # 0x42000000 (2 MiB FD) and the stack follows at 0x42200000 (MemoryMapLib.c).
+  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x42200000
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x40000
   gArmPlatformTokenSpaceGuid.PcdCoreCount|8
   gArmPlatformTokenSpaceGuid.PcdClusterCount|3

@@ -8,10 +8,18 @@
 // The device only maps RAM below 4 GiB here: the PEI translation tables of this
 // firmware generation cover that range (same limitation as the rothko reference).
 //
+// Built boot layout (run 51465075264): shim 336 B + FD 0x200000 + encoded
+// UNXNFAT1 0x1CE4000 = 0x1EE4150 at 0x40000000..0x41EE4150. The page-rounded
+// 0x1EE5000 is reserved as BootShim Source so the payload survives until
+// UniXNURamDiskDxe reads it through the mailbox; FD_BASE is the next 2 MiB
+// boundary, 0x42000000.
+//
 // Explicit handoff ranges:
-//   BootShim Source  0x40000000 + 0x201000  (ARM64 header image_size = shim+FD[+payload];
-//                                            MUST match the built boot image)
-//   UEFI FD          0x40400000 + 0x200000  (Resources/Configs/realme-neo7.toml)
+//   BootShim Source  0x40000000 + 0x1ee5000  (Reserved: shim+FD source+payload;
+//                                            header image_size 0x1EE4150)
+//   UEFI FD          0x42000000 + 0x200000  (Resources/Configs/realme-neo7.toml)
+//   UEFI Stack       0x42200000 + 0x40000  (DSC PcdCPUCoresStackBase)
+//   DXE Heap         0x42280000 + 0x1000000
 //   LK DTB           0x47C80000 + 0x400000  (stock vendor_boot tag_addr)
 //   Payload Mailbox  0xA70FF000 + 0x001000  (UniXNURamDiskDxe reads UNXNRDK1 here)
 //   Display Reserved 0xFD72F000 + 0x28D0000 (mblock-15-framebuffer / atag,videolfb)
@@ -40,13 +48,13 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"Display OVLSYS1", 0x14600000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
   {"Watchdog", 0x1C00B000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
   {"PMIF", 0x1CC04000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
-  {"BootShim Source", 0x40000000, 0x00201000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK},
-  {"Free 01", 0x40201000, 0x001FF000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"UEFI FD", 0x40400000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK},
-  {"UEFI Stack", 0x40600000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK_XN},
-  {"Free 02", 0x40640000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"DXE Heap", 0x40680000, 0x01000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"Free 03", 0x41680000, 0x06600000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"BootShim Source", 0x40000000, 0x01EE5000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
+  {"Free 01", 0x41EE5000, 0x0011B000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"UEFI FD", 0x42000000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK},
+  {"UEFI Stack", 0x42200000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK_XN},
+  {"Free 02", 0x42240000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"DXE Heap", 0x42280000, 0x01000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 03", 0x43280000, 0x04A00000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"LK DTB", 0x47C80000, 0x00400000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved aee_debug_kinfo", 0x48080000, 0x00010000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Pstore", 0x48090000, 0x000E0000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},

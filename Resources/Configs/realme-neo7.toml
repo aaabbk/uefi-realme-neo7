@@ -5,14 +5,19 @@
 #
 # FD placement: the Android bootloader loads the boot image kernel at
 # kernel_addr = 0x40000000 (vendor_boot header v4, parsed from the stock image),
-# so BootShim runs at 0x40000000 and relocates the 2 MiB FD to 0x40400000, the
-# same split the rothko MT6989 platform uses.
+# so BootShim runs at 0x40000000 and relocates the 2 MiB FD to 0x42000000.
+# Run 51465075264 measured the loaded image as shim 336 B + FD 0x200000 +
+# encoded UNXNFAT1 0x1CE4000 = 0x1EE4150 bytes (0x40000000..0x41EE4150): the
+# 0x200000 FD cannot stay at 0x40400000 without overwriting the payload.
+# 0x42000000 is the next 2 MiB boundary; UEFI Stack moves to 0x42200000 and
+# DXE Heap to 0x42280000.  The memory map reserves the whole loaded image as
+# BootShim Source (0x1EE5000, page-rounded) so the embedded payload survives.
 #
 # UniXNU's firmware step builds EDK II with CLANGPDB (scripts/unixnu/firmware.py:104).
 tool_chain_tag = "CLANGPDB"
 
 [uefi_fd]
-base = 0x40400000
+base = 0x42000000
 size = 0x200000
 
 [boot_image_kernel]
