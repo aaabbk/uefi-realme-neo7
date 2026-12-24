@@ -8,25 +8,30 @@
 // The device only maps RAM below 4 GiB here: the PEI translation tables of this
 // firmware generation cover that range (same limitation as the rothko reference).
 //
-// Built boot layout (run 51465075264): shim 336 B + FD 0x200000 + encoded
-// UNXNFAT1 0x1CE4000 = 0x1EE4150 at 0x40000000..0x41EE4150. The page-rounded
-// 0x1EE5000 is reserved as BootShim Source so the payload survives until
-// UniXNURamDiskDxe reads it through the mailbox; FD_BASE is the next 2 MiB
-// boundary, 0x42000000.
+// The Android chainload kernel adds roughly 15 MiB to the compressed payload,
+// so the old 0x42000000 FD boundary would be overwritten by the payload. The
+// whole boot image window is reserved at 0x40000000..0x44000000 and the 2 MiB
+// FD is relocated to 0x44000000. The stack and heap follow it; a fixed staging
+// window at 0x45280000 holds the stock Android Image until the UEFI application
+// copies it to 0x40000000 and hands control to ATF.
 //
 // Explicit handoff ranges:
-//   BootShim Source  0x40000000 + 0x1ee5000  (Reserved: shim+FD source+payload;
-//                                            header image_size 0x1EE4150)
-//   UEFI FD          0x42000000 + 0x200000  (Resources/Configs/realme-neo7.toml)
-//   UEFI Stack       0x42200000 + 0x40000  (DSC PcdCPUCoresStackBase)
-//   DXE Heap         0x42280000 + 0x1000000
+//   BootShim Source  0x40000000 + 0x4000000  (Reserved: shim+FD source+payload,
+//                                            up to the 64 MiB boot_img limit)
+//   UEFI FD          0x44000000 + 0x200000  (Resources/Configs/realme-neo7.toml)
+//   UEFI Stack       0x44200000 + 0x40000  (DSC PcdCPUCoresStackBase)
+//   DXE Heap         0x44280000 + 0x1000000
+//   Android Staging  0x45280000 + 0x2400000 (RealmeNeo7AndroidBoot)
 //   LK DTB           0x47C80000 + 0x400000  (stock vendor_boot tag_addr)
 //   Payload Mailbox  0xA70FF000 + 0x001000  (UniXNURamDiskDxe reads UNXNRDK1 here)
 //   Display Reserved 0xFD72F000 + 0x28D0000 (mblock-15-framebuffer / atag,videolfb)
+//   Android Initrd   0x66F00000 + 0x90FE000  (ABL-assembled vendor+init_boot
+//                                            ramdisk, live /chosen initrd)
 //
-// The payload travels compressed inside boot.img (embed_ramdisk_in_kernel, the
-// YukinoXNU approach); no vendor_boot ramdisk is reserved. shim+FD+payload must
-// fit 0x40000000..0x47C80000 and the 64 MiB boot_a partition.
+// The UniXNU payload travels compressed inside boot.img
+// (embed_ramdisk_in_kernel); no vendor_boot ramdisk is embedded there. Android
+// uses the live ABL-assembled initrd instead, reserved at 0x66F00000.
+// shim+FD+payload must fit 0x40000000..0x44000000.
 //
 // The reserved offsets are from the live device tree. Nothing here is device-tested
 // for this firmware: the first boot must be a fastboot boot with a reviewed image.
@@ -48,13 +53,13 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"Display OVLSYS1", 0x14600000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
   {"Watchdog", 0x1C00B000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
   {"PMIF", 0x1CC04000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
-  {"BootShim Source", 0x40000000, 0x01EE5000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 01", 0x41EE5000, 0x0011B000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"UEFI FD", 0x42000000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK},
-  {"UEFI Stack", 0x42200000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK_XN},
-  {"Free 02", 0x42240000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"DXE Heap", 0x42280000, 0x01000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
-  {"Free 03", 0x43280000, 0x04A00000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"BootShim Source", 0x40000000, 0x04000000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
+  {"UEFI FD", 0x44000000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK},
+  {"UEFI Stack", 0x44200000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, BsData, WRITE_BACK_XN},
+  {"Free 02", 0x44240000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"DXE Heap", 0x44280000, 0x01000000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Android Staging", 0x45280000, 0x02400000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
+  {"Free 03", 0x47680000, 0x00600000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"LK DTB", 0x47C80000, 0x00400000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved aee_debug_kinfo", 0x48080000, 0x00010000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Pstore", 0x48090000, 0x000E0000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
@@ -65,7 +70,8 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"Reserved BL31-reserved", 0x48800000, 0x00200000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Free 06", 0x48A00000, 0x07600000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved wifi-reserved-memory", 0x50000000, 0x01B00000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
-  {"Free 07", 0x51B00000, 0x1E4FE000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Free 07", 0x51B00000, 0x15400000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
+  {"Android Initrd", 0x66F00000, 0x090FE000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Reserved security_dice_common", 0x6FFFE000, 0x00001000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},
   {"Free 08", 0x6FFFF000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_TESTED, Conv, WRITE_BACK_XN},
   {"Reserved tee-reserved", 0x70000000, 0x05F00000, AddMem, MEM_RES, SYS_MEM_TESTED, Reserv, WRITE_BACK_XN},

@@ -1,0 +1,44 @@
+## @file
+#  Chainload the stock Android arm64 Image from the UniXNU payload.
+#
+#  The Image and the live FDT/initrd hand-off are the same ones the YukinoXNU
+#  LK port uses on this board. This application never initializes or reads UFS:
+#  the kernel is extracted from the stock boot partition at build time and
+#  carried inside the payload.
+##
+
+[Defines]
+  INF_VERSION    = 0x00010019
+  BASE_NAME      = RealmeNeo7AndroidBoot
+  FILE_GUID      = 55D038AD-996B-44BA-B48F-33F5798DF8F4
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT    = RealmeNeo7AndroidBootEntry
+
+[Sources]
+  RealmeNeo7AndroidBoot.c
+  AndroidHandoff.S
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  FdtLib
+  MemoryAllocationLib
+  PrintLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Guids]
+  gEfiFileInfoGuid
+  gFdtTableGuid
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+

@@ -15,9 +15,10 @@
 
 [PcdsFixedAtBuild]
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x40000000
-  # Run 51465075264: shim+FD+payload occupies 0x40000000..0x41EE4150; FD_BASE is
-  # 0x42000000 (2 MiB FD) and the stack follows at 0x42200000 (MemoryMapLib.c).
-  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x42200000
+  # Android chainload grows the embedded payload past the old 0x42000000 FD
+  # boundary. The source window is 0x40000000..0x44000000, the 2 MiB FD is
+  # relocated to 0x44000000 and the stack follows at 0x44200000 (MemoryMapLib.c).
+  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x44200000
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x40000
   gArmPlatformTokenSpaceGuid.PcdCoreCount|8
   gArmPlatformTokenSpaceGuid.PcdClusterCount|3
@@ -98,5 +99,6 @@
   RealmeNeo7Pkg/Drivers/RealmeNeo7WatchdogDxe/RealmeNeo7WatchdogDxe.inf
   SiliciumPkg/Drivers/KeypadDeviceDxe/KeypadDeviceDxe.inf
   SiliciumPkg/Drivers/KeypadDxe/KeypadDxe.inf
+  RealmeNeo7Pkg/Application/RealmeNeo7AndroidBoot/RealmeNeo7AndroidBoot.inf
 
 !include RealmeNeo7Pkg/UniXNUComponents.dsc.inc
