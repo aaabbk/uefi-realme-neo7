@@ -432,14 +432,12 @@ RealmeNeo7AndroidBootEntry (
     InitrdStart,
     InitrdEnd
     );
-  Print (L"AndroidBoot: entering stock kernel at 0x%lx with SMC 0x%lx\n", ANDROID_LOAD_ADDRESS, ANDROID_SMC_ID);
 
-  Status = ExitBootServicesForKernel (ImageHandle);
-  if (EFI_ERROR (Status)) {
-    Print (L"AndroidBoot: ExitBootServices failed: %r\n", Status);
-    return Status;
-  }
-
+  //
+  // The kernel no longer depends on the embedded payload after this copy.
+  // Do it while boot services and the UEFI page tables are still live, and
+  // leave only the P1 marker and the SMC handoff after ExitBootServices.
+  //
   CopyMem (
     (VOID *)(UINTN)ANDROID_LOAD_ADDRESS,
     (CONST VOID *)(UINTN)ANDROID_STAGE_ADDRESS,
@@ -448,16 +446,29 @@ RealmeNeo7AndroidBootEntry (
   WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)ANDROID_LOAD_ADDRESS, (UINTN)ImageSize);
   InvalidateInstructionCache ();
 
+  Print (
+    L"AndroidBoot: image copied to 0x%lx, entering stock kernel at 0x%lx with SMC 0x%lx\n",
+    ANDROID_LOAD_ADDRESS,
+    ANDROID_LOAD_ADDRESS,
+    ANDROID_SMC_ID
+    );
+
+  Status = ExitBootServicesForKernel (ImageHandle);
+  if (EFI_ERROR (Status)) {
+    Print (L"AndroidBoot: ExitBootServices failed: %r\n", Status);
+    return Status;
+  }
+
   //
   // Mark the Android segment as the last pmsg write before the SMC. Boot
-  // services are gone and nothing below may print; flush the ring so the
-  // marker is visible after the hand-off disables the caches.
+  // services are gone and nothing below may print. The pmsg reservation is
+  // UNCACHEABLE in MemoryMapLib, so the ring bytes are already visible to
+  // DRAM; PmsgAppend ends with a barrier, and this extra fence keeps the
+  // ordering explicit without issuing by-VA cache maintenance on uncached
+  // memory after ExitBootServices.
   //
   PstorePmsgAndroidBegin ();
-  WriteBackInvalidateDataCacheRange (
-    (VOID *)(UINTN)PSTORE_PMSG_PHYS_BASE,
-    PSTORE_PMSG_SIZE
-    );
+  MemoryFence ();
   AndroidHandoff (FdtAddress, ANDROID_LOAD_ADDRESS);
 
   return EFI_SUCCESS;
