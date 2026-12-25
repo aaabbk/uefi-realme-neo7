@@ -1,12 +1,12 @@
 /** @file
-  Show the saved XNU and Android kernel logs without a host connection.
+  Show the saved pmsg boot records without a host connection.
 
-  XNU writes its console into the existing pmsg DBGC ring at 0x480f0000, which
-  the UEFI FrameBufferSerialPortLib already owns.  The Android kernel console
-  is a separate ramoops zone and is not overwritten by this application; the
-  application only reads it.  The pmsg ring is copied before anything is
-  printed and restored on exit, because UEFI itself mirrors every character it
-  prints into that ring.
+  pmsg-ramoops-0 is the shared DBGC ring at 0x480f0000. UEFI marks each boot
+  with ==UNXNU-PMSG-UEFI-BEGIN==, marks its Android hand-off with
+  ==UNXNU-PMSG-ANDROID-BEGIN==, and XNU writes its transitional console into
+  the same ring until the xnu-partition Log block is qualified. The ring is
+  copied before anything is printed and restored on exit, because UEFI itself
+  mirrors console output into that ring.
 
   The page is intentionally plain UEFI text: the display driver keeps pushing
   the command-mode panel while Boot Services are alive, so this is the only
@@ -21,15 +21,10 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
+#include <Library/PstorePmsgLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/SimpleTextIn.h>
-
-#define PSTORE_BASE             0x48090000ULL
-#define PSTORE_PMSG_BASE        (PSTORE_BASE + 0x00060000ULL)
-#define PSTORE_PMSG_SIZE        0x00080000U
-#define PSTORE_CONSOLE_SIZE     0x00040000U
-#define PSTORE_CONSOLE_FALLBACK (PSTORE_BASE + 0x0001F000ULL)
 
 #define DBGC_SIGNATURE          0x43474244U
 #define PAGE_HEADER_SIZE        12U
@@ -37,9 +32,6 @@
 #define LINES_PER_PAGE          32U
 #define LOG_SCAN_ESC            0x17U
 #define PMSG_TAIL_BYTES         0x00010000U
-
-STATIC CONST CHAR8  mXnuBanner[] = "REALME NEO7 XNU boot (UniXNU ramoops)";
-STATIC CONST CHAR8  mUefiMarker[] = "K70U_UEFI_PSTORE_BEGIN";
 
 STATIC UINTN        mLineCount;
 STATIC BOOLEAN      mStop;
@@ -133,7 +125,9 @@ ReadRing (
   IN  CONST UINT8  *Zone,
   IN  UINT32       ZoneSize,
   OUT UINT8        **Text,
-  OUT UINT32       *TextLength
+  OUT UINT32       *TextLength,
+  OUT UINT32       *RingStart,
+  OUT BOOLEAN      *RingFull
   )
 {
   INT32   Start;
@@ -142,8 +136,10 @@ ReadRing (
   UINT32  First;
   UINT8   *Buffer;
 
-  *Text = NULL;
+  *Text       = NULL;
   *TextLength = 0;
+  *RingStart  = 0;
+  *RingFull   = FALSE;
 
   if ((ZoneSize <= PAGE_HEADER_SIZE) ||
       (ReadUnaligned32 ((CONST VOID *)Zone) != DBGC_SIGNATURE))
@@ -152,7 +148,7 @@ ReadRing (
   }
 
   Start = (INT32)ReadUnaligned32 ((CONST VOID *)(Zone + 4));
-  Size = (INT32)ReadUnaligned32 ((CONST VOID *)(Zone + 8));
+  Size  = (INT32)ReadUnaligned32 ((CONST VOID *)(Zone + 8));
   Capacity = ZoneSize - PAGE_HEADER_SIZE;
 
   if ((Start < 0) || (Size < 0) || ((UINT32)Size > Capacity) ||
@@ -168,6 +164,9 @@ ReadRing (
   if ((Size < (INT32)Capacity) && (Start != Size)) {
     return FALSE;
   }
+
+  *RingStart = (UINT32)Start;
+  *RingFull  = ((UINT32)Size == Capacity);
 
   Buffer = AllocatePool ((UINTN)Size);
   if (Buffer == NULL) {
@@ -187,65 +186,16 @@ ReadRing (
     }
   }
 
-  *Text = Buffer;
+  *Text       = Buffer;
   *TextLength = (UINT32)Size;
   return TRUE;
-}
-
-STATIC
-UINTN
-FindLastBytes (
-  IN CONST UINT8  *Data,
-  IN UINTN        DataLength,
-  IN CONST CHAR8  *Needle,
-  IN UINTN        NeedleLength
-  )
-{
-  UINTN  Index;
-  UINTN  Last;
-
-  Last = (UINTN)-1;
-  if (DataLength < NeedleLength) {
-    return Last;
-  }
-
-  for (Index = 0; Index + NeedleLength <= DataLength; Index++) {
-    if (CompareMem (Data + Index, Needle, NeedleLength) == 0) {
-      Last = Index;
-    }
-  }
-
-  return Last;
-}
-
-STATIC
-UINTN
-FindFirstBytes (
-  IN CONST UINT8  *Data,
-  IN UINTN        DataLength,
-  IN CONST CHAR8  *Needle,
-  IN UINTN        NeedleLength
-  )
-{
-  UINTN  Index;
-
-  if (DataLength < NeedleLength) {
-    return (UINTN)-1;
-  }
-
-  for (Index = 0; Index + NeedleLength <= DataLength; Index++) {
-    if (CompareMem (Data + Index, Needle, NeedleLength) == 0) {
-      return Index;
-    }
-  }
-
-  return (UINTN)-1;
 }
 
 STATIC
 BOOLEAN
 ShowText (
   IN CONST CHAR16  *Title,
+  IN CONST CHAR16  *Notice,
   IN CONST UINT8   *Text,
   IN UINT32        TextLength,
   IN CONST CHAR16  *EmptyMessage
@@ -260,6 +210,12 @@ ShowText (
   mTitle = Title;
   mLineCount = 1;
   Print (L"\f%s\n", mTitle);
+
+  if (Notice != NULL) {
+    if (!PrintLine (Notice)) {
+      return FALSE;
+    }
+  }
 
   if ((Text == NULL) || (TextLength == 0)) {
     return PrintLine (EmptyMessage);
@@ -316,80 +272,6 @@ ShowText (
   return TRUE;
 }
 
-STATIC
-BOOLEAN
-IsPlausibleConsoleZone (
-  IN UINT64  Base,
-  OUT UINT32 *Size
-  )
-{
-  INT32  Start;
-
-  if (ReadUnaligned32 ((CONST VOID *)(UINTN)Base) != DBGC_SIGNATURE) {
-    return FALSE;
-  }
-
-  Start = (INT32)ReadUnaligned32 ((CONST VOID *)(UINTN)(Base + 4));
-  *Size = (UINT32)ReadUnaligned32 ((CONST VOID *)(UINTN)(Base + 8));
-  if ((Start < 0) || ((UINT32)Start > *Size) ||
-      (*Size > (PSTORE_CONSOLE_SIZE - PAGE_HEADER_SIZE)))
-  {
-    return FALSE;
-  }
-
-  return TRUE;
-}
-
-STATIC
-UINT64
-FindAndroidConsole (
-  OUT UINT8   **Text,
-  OUT UINT32  *TextLength
-  )
-{
-  UINT64  Address;
-  UINT64  Best;
-  UINT32  BestSize;
-  UINT32  Size;
-
-  Best = 0;
-  BestSize = 0;
-
-  for (Address = PSTORE_BASE;
-       Address + PSTORE_CONSOLE_SIZE <= PSTORE_PMSG_BASE;
-       Address += 0x1000)
-  {
-    if (!IsPlausibleConsoleZone (Address, &Size) || (Size <= 0x1000)) {
-      continue;
-    }
-
-    if (Size > BestSize) {
-      Best = Address;
-      BestSize = Size;
-    }
-  }
-
-  if ((Best == 0) &&
-      IsPlausibleConsoleZone (PSTORE_CONSOLE_FALLBACK, &Size))
-  {
-    Best = PSTORE_CONSOLE_FALLBACK;
-  }
-
-  if (Best == 0) {
-    *Text = NULL;
-    *TextLength = 0;
-    return 0;
-  }
-
-  if (!ReadRing ((CONST UINT8 *)(UINTN)Best, PSTORE_CONSOLE_SIZE, Text, TextLength)) {
-    *Text = NULL;
-    *TextLength = 0;
-    return 0;
-  }
-
-  return Best;
-}
-
 EFI_STATUS
 EFIAPI
 RealmeNeo7LogsEntry (
@@ -397,167 +279,183 @@ RealmeNeo7LogsEntry (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  UINT8       *PmsgCopy;
-  UINT8       *PmsgText;
-  UINT8       *XnuText;
-  UINT8       *AndroidText;
-  UINT32      PmsgLength;
-  UINT32      XnuLength;
-  UINT32      AndroidLength;
-  UINT64      AndroidBase;
-  UINTN       BannerAt;
-  UINTN       MarkerAt;
-  BOOLEAN     XnuFound;
-  CHAR16      XnuTitle[96];
-  CHAR16      AndroidTitle[96];
+  UINT8               *PmsgCopy;
+  UINT8               *PmsgText;
+  UINT32              PmsgLength;
+  UINT32              PmsgStart;
+  BOOLEAN             PmsgFull;
+  PSTORE_PMSG_VIEW    View;
+  CHAR16              SectionTitle[128];
+  CHAR16              PmsgNotice[192];
+  CONST UINT8         *SectionText;
+  UINT32              SectionLength;
+  UINT32              TailLength;
+  BOOLEAN             HasMore;
 
   (VOID)ImageHandle;
   (VOID)SystemTable;
 
   PmsgCopy = NULL;
   PmsgText = NULL;
-  XnuText = NULL;
-  AndroidText = NULL;
   PmsgLength = 0;
-  XnuLength = 0;
-  AndroidLength = 0;
-  AndroidBase = 0;
-  XnuFound = FALSE;
+  PmsgStart = 0;
+  PmsgFull = FALSE;
 
   /*
-   * The UEFI console mirrors every character it prints into pmsg.  Preserve
-   * the ring before printing anything and restore it on exit, so reading the
-   * logs does not destroy the XNU record it is about to display.
+   * The UEFI console mirrors output into pmsg. Preserve the ring before
+   * printing anything and restore it on exit, so reading the logs does not
+   * destroy the records it is about to display.
    */
   PmsgCopy = AllocatePool (PSTORE_PMSG_SIZE);
   if (PmsgCopy != NULL) {
-    CopyMem (PmsgCopy, (CONST VOID *)(UINTN)PSTORE_PMSG_BASE, PSTORE_PMSG_SIZE);
+    CopyMem (PmsgCopy, (CONST VOID *)(UINTN)PSTORE_PMSG_PHYS_BASE, PSTORE_PMSG_SIZE);
   }
 
   DrainKeys ();
 
-  if (PmsgCopy != NULL) {
-    if (ReadRing (PmsgCopy, PSTORE_PMSG_SIZE, &PmsgText, &PmsgLength) &&
-        (PmsgLength != 0))
-    {
-      BannerAt = FindLastBytes (
-                   PmsgText,
-                   PmsgLength,
-                   mXnuBanner,
-                   sizeof (mXnuBanner) - 1
-                   );
-      if (BannerAt != (UINTN)-1) {
-        MarkerAt = FindFirstBytes (
-                     PmsgText + BannerAt,
-                     PmsgLength - BannerAt,
-                     mUefiMarker,
-                     sizeof (mUefiMarker) - 1
-                     );
-        XnuText = PmsgText + BannerAt;
-        XnuLength = (MarkerAt == (UINTN)-1)
-                    ? (PmsgLength - (UINT32)BannerAt)
-                    : (UINT32)MarkerAt;
-        XnuFound = TRUE;
-      }
-    }
-
-    /*
-     * A long-running or verbose XNU boot can wrap the 512 KiB ring and
-     * overwrite the banner.  Keep the newest 64 KiB even then: the tail still
-     * identifies how far the kernel got, while the banner-only filter would
-     * wrongly report that XNU never started.
-     */
-    if (!XnuFound && (PmsgLength != 0)) {
-      if (PmsgLength > PMSG_TAIL_BYTES) {
-        XnuText = PmsgText + PmsgLength - PMSG_TAIL_BYTES;
-        XnuLength = PMSG_TAIL_BYTES;
-      } else {
-        XnuText = PmsgText;
-        XnuLength = PmsgLength;
-      }
-    }
-  }
-
-  AndroidBase = FindAndroidConsole (&AndroidText, &AndroidLength);
-
-  if (XnuFound) {
+  if (PmsgCopy == NULL) {
+    UnicodeSPrint (PmsgNotice, sizeof (PmsgNotice), L"pmsg snapshot allocation failed");
+  } else if (!ReadRing (PmsgCopy, PSTORE_PMSG_SIZE, &PmsgText, &PmsgLength, &PmsgStart, &PmsgFull)) {
     UnicodeSPrint (
-      XnuTitle,
-      sizeof (XnuTitle),
-      L"=== XNU console (pmsg 0x%lx) ===",
-      (UINT64)PSTORE_PMSG_BASE
+      PmsgNotice,
+      sizeof (PmsgNotice),
+      L"pmsg DBGC header invalid at 0x%lx",
+      (UINT64)PSTORE_PMSG_PHYS_BASE
       );
-  } else if (XnuLength != 0) {
+  } else if (PmsgFull) {
     UnicodeSPrint (
-      XnuTitle,
-      sizeof (XnuTitle),
-      L"=== pmsg 0x%lx tail (no XNU banner) ===",
-      (UINT64)PSTORE_PMSG_BASE
+      PmsgNotice,
+      sizeof (PmsgNotice),
+      L"DBGC start=0x%x size=0x%x; pmsg ring full (oldest bytes overwritten)",
+      PmsgStart,
+      PmsgLength
       );
   } else {
     UnicodeSPrint (
-      XnuTitle,
-      sizeof (XnuTitle),
-      L"=== XNU console (pmsg 0x%lx) ===",
-      (UINT64)PSTORE_PMSG_BASE
+      PmsgNotice,
+      sizeof (PmsgNotice),
+      L"DBGC start=0x%x size=0x%x; pmsg ring not full",
+      PmsgStart,
+      PmsgLength
       );
   }
-  if (AndroidBase != 0) {
-    UnicodeSPrint (
-      AndroidTitle,
-      sizeof (AndroidTitle),
-      L"=== Android kernel console (ramoops 0x%lx) ===",
-      AndroidBase
-      );
-  } else {
-    UnicodeSPrint (
-      AndroidTitle,
-      sizeof (AndroidTitle),
-      L"=== Android kernel console (ramoops not found) ==="
-      );
+
+  ZeroMem (&View, sizeof (View));
+  if ((PmsgText != NULL) && (PmsgLength != 0)) {
+    PstorePmsgView (PmsgText, PmsgLength, &View);
   }
 
   mStop = FALSE;
 
-  if (XnuLength != 0) {
-    if (!ShowText (XnuTitle, XnuText, XnuLength,
-                   L"(no pmsg text)"))
-    {
-      goto Done;
-    }
+  //
+  // Android boot record first: it is the reason the shared pmsg ring is
+  // segmented. Without the boundary, show only an explicitly unowned tail.
+  //
+  if ((PmsgText != NULL) && (PmsgLength != 0) && View.AndroidFound) {
+    UnicodeSPrint (
+      SectionTitle,
+      sizeof (SectionTitle),
+      L"=== Android boot log (pmsg 0x%lx) ===",
+      (UINT64)PSTORE_PMSG_PHYS_BASE
+      );
+    SectionText   = PmsgText + View.AndroidStart;
+    SectionLength = (UINT32)View.AndroidLength;
   } else {
-    if (!ShowText (XnuTitle, NULL, 0,
-                   L"(no XNU banner in pmsg: XNU did not reach its ramoops init)"))
+    UnicodeSPrint (
+      SectionTitle,
+      sizeof (SectionTitle),
+      L"=== pmsg 0x%lx unowned tail (no Android boundary) ===",
+      (UINT64)PSTORE_PMSG_PHYS_BASE
+      );
+    if ((PmsgText != NULL) && (PmsgLength != 0)) {
+      TailLength = PmsgLength;
+      if (TailLength > PMSG_TAIL_BYTES) {
+        TailLength = PMSG_TAIL_BYTES;
+      }
+      SectionText   = PmsgText + (PmsgLength - TailLength);
+      SectionLength = TailLength;
+    } else {
+      SectionText   = NULL;
+      SectionLength = 0;
+    }
+  }
+
+  if (!ShowText (
+         SectionTitle,
+         PmsgNotice,
+         SectionText,
+         SectionLength,
+         L"(no pmsg text)"
+         ))
+  {
+    goto Done;
+  }
+
+  HasMore = (View.XnuFound && (View.XnuLength != 0)) ||
+            (View.UefiFound && (View.UefiLength != 0));
+  WaitForAnyKey (
+    HasMore
+      ? L"-- end of Android section; any key continues --"
+      : L"-- end of logs; any key returns to menu --"
+    );
+  if (mStop) {
+    goto Done;
+  }
+
+  if (View.XnuFound && (View.XnuLength != 0)) {
+    UnicodeSPrint (
+      SectionTitle,
+      sizeof (SectionTitle),
+      L"=== XNU console (transitional pmsg; not final) ==="
+      );
+    if (!ShowText (
+           SectionTitle,
+           PmsgNotice,
+           PmsgText + View.XnuStart,
+           (UINT32)View.XnuLength,
+           L"(no XNU text)"
+           ))
     {
+      goto Done;
+    }
+
+    WaitForAnyKey (
+      View.UefiFound
+        ? L"-- end of XNU section; any key continues --"
+        : L"-- end of logs; any key returns to menu --"
+      );
+    if (mStop) {
       goto Done;
     }
   }
 
-  if (!mStop) {
-    WaitForAnyKey (L"-- end of XNU section; any key continues --");
-  }
-
-  if (!mStop) {
-    if (!ShowText (AndroidTitle, AndroidText, AndroidLength,
-                   L"(no Android kernel console data)"))
+  if (View.UefiFound && (View.UefiLength != 0)) {
+    UnicodeSPrint (
+      SectionTitle,
+      sizeof (SectionTitle),
+      L"=== UEFI log (pmsg 0x%lx) ===",
+      (UINT64)PSTORE_PMSG_PHYS_BASE
+      );
+    if (!ShowText (
+           SectionTitle,
+           PmsgNotice,
+           PmsgText + View.UefiStart,
+           (UINT32)View.UefiLength,
+           L"(no UEFI text)"
+           ))
     {
       goto Done;
     }
-  }
 
-  if (!mStop) {
     WaitForAnyKey (L"-- end of logs; any key returns to menu --");
   }
 
 Done:
   if (PmsgCopy != NULL) {
-    CopyMem ((VOID *)(UINTN)PSTORE_PMSG_BASE, PmsgCopy, PSTORE_PMSG_SIZE);
+    CopyMem ((VOID *)(UINTN)PSTORE_PMSG_PHYS_BASE, PmsgCopy, PSTORE_PMSG_SIZE);
     MemoryFence ();
   }
 
-  if (AndroidText != NULL) {
-    FreePool (AndroidText);
-  }
   if (PmsgText != NULL) {
     FreePool (PmsgText);
   }

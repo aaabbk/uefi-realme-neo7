@@ -22,6 +22,7 @@
 #include <Library/FdtLib.h>
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/PstorePmsgLib.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
@@ -446,6 +447,17 @@ RealmeNeo7AndroidBootEntry (
     );
   WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)ANDROID_LOAD_ADDRESS, (UINTN)ImageSize);
   InvalidateInstructionCache ();
+
+  //
+  // Mark the Android segment as the last pmsg write before the SMC. Boot
+  // services are gone and nothing below may print; flush the ring so the
+  // marker is visible after the hand-off disables the caches.
+  //
+  PstorePmsgAndroidBegin ();
+  WriteBackInvalidateDataCacheRange (
+    (VOID *)(UINTN)PSTORE_PMSG_PHYS_BASE,
+    PSTORE_PMSG_SIZE
+    );
   AndroidHandoff (FdtAddress, ANDROID_LOAD_ADDRESS);
 
   return EFI_SUCCESS;

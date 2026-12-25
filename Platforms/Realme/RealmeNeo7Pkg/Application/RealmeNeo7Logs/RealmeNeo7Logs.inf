@@ -1,8 +1,8 @@
 ## @file
 #  UEFI log viewer for the realme Neo7 XNU/Android bring-up.
 #
-#  Reads the pmsg DBGC ring used by XNU and UEFI, and the Android ramoops
-#  console ring.  Requires no host connection; the menu can start it with
+#  Reads the pmsg-ramoops-0 DBGC ring and splits it at the UEFI/Android
+#  boundary lines. Requires no host connection; the menu can start it with
 #  the normal UEFI application loader.
 ##
 
@@ -19,12 +19,14 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  SiliciumPkg/SiliciumPkg.dec
 
 [LibraryClasses]
   BaseLib
   BaseMemoryLib
   MemoryAllocationLib
   PrintLib
+  PstorePmsgLib
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
