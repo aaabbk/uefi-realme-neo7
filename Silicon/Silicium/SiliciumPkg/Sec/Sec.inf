@@ -43,6 +43,7 @@
   MemoryInitPeiLib
   PlatformPeiLib
   SerialPortLib
+  PstorePmsgLib
   PrintLib
   TimerLib
   HobLib

@@ -20,6 +20,7 @@
   BaseMemoryLib
   CacheMaintenanceLib
   MemoryMapHelperLib
+  PstorePmsgLib
   TimerLib
 
 [FixedPcd]

@@ -13,6 +13,7 @@
 #include <Library/PrePiHobListPointerLib.h>
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/MemoryMapHelperLib.h>
+#include <Library/PstorePmsgLib.h>
 #include <Library/TimerLib.h>
 #include <Library/HobLib.h>
 
@@ -30,7 +31,6 @@ extern RETURN_STATUS EFIAPI BaseDebugLibSerialPortConstructor (VOID);
 extern RETURN_STATUS EFIAPI ExtractGuidedSectionLibConstructor (VOID);
 extern RETURN_STATUS EFIAPI ArmMmuBaseLibConstructor (VOID);
 extern RETURN_STATUS EFIAPI LzmaDecompressLibConstructor (VOID);
-extern VOID EFIAPI PstoreLogBegin (VOID);
 
 // Walks the HOB list with a bound, so a zero-length or runaway entry is reported instead of looping forever in the constructors and in
 // the FV decompression that follow (both search the list).
@@ -235,8 +235,10 @@ SecEntry (VOID)
   // Enable new Exception Vector Table
   ArmWriteVBar ((UINTN)SecVectorTable);
 
-  // Record entry before platform, framebuffer and MMU initialization can stall.
-  PstoreLogBegin ();
+  // Start this UEFI boot's pmsg segment before platform, framebuffer and MMU
+  // initialization can stall. A valid DBGC ring left by Android is appended
+  // to, not reset.
+  PstorePmsgBegin ();
 
   // Enter Main SEC Function
   SecMain ();

@@ -1,0 +1,22 @@
+## @file
+#  Shared pmsg ownership contract for the realme Neo7 (DBGC ring at 0x480f0000).
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = PstorePmsgLib
+  FILE_GUID                      = 356BB107-3513-45E1-A89A-2EB06B958895
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PstorePmsgLib
+
+[Sources]
+  PstorePmsgLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  SiliciumPkg/SiliciumPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
